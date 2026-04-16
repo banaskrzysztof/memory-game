@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CS2Item, Difficulty } from '@/types/game'
 import { useGameContext } from '@/context/GameContext'
@@ -35,32 +35,27 @@ function GameBoardSkeleton({ cols = 4, rows = 4 }: { cols?: number; rows?: numbe
 }
 
 export function GameBoard({ items }: GameBoardProps) {
-  const { state, startGame, handleTileClick, pauseGame, resumeGame, resetGame } = useGameContext()
+  const { state, startGame, handleTileClick, pauseGame, resumeGame, showMenu, resetGame } =
+    useGameContext()
   const { session } = state
   const { playFlip, playMatch, isMuted, toggleMute } = useSound()
   const router = useRouter()
   const mounted = useMounted()
-  const [showMenu, setShowMenu] = useState(
-    () => !!state.session && state.session.status === 'paused'
-  )
 
   useTimer()
 
   const handleStart = useCallback(
     (difficulty: Difficulty, seed: string) => {
-      setShowMenu(false)
       startGame({ difficulty, seed, cols: 0, rows: 0 }, items)
     },
     [startGame, items]
   )
 
   const handleRestore = useCallback(() => {
-    setShowMenu(false)
     resumeGame()
   }, [resumeGame])
 
   const handleNewGame = useCallback(() => {
-    setShowMenu(false)
     startGame({ difficulty: 'medium', seed: '', cols: 0, rows: 0 }, items)
   }, [startGame, items])
 
@@ -70,17 +65,16 @@ export function GameBoard({ items }: GameBoardProps) {
   }, [resetGame, router])
 
   const handleBackToMenu = useCallback(() => {
-    pauseGame()
-    setShowMenu(true)
-  }, [pauseGame])
+    showMenu()
+  }, [showMenu])
 
   if (!mounted) return <GameBoardSkeleton />
 
-  if (!session || session.status === 'idle' || showMenu) {
+  if (!session || session.status === 'idle' || session.status === 'menu') {
     return (
       <GameControls
         items={items}
-        savedSession={session?.status === 'paused' ? session : null}
+        savedSession={session?.status === 'menu' ? session : null}
         onStart={handleStart}
         onRestore={handleRestore}
       />

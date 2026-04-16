@@ -31,7 +31,7 @@ export interface GameConfig {
   rows: number
 }
 
-export type GameStatus = 'idle' | 'playing' | 'paused' | 'complete'
+export type GameStatus = 'idle' | 'playing' | 'paused' | 'menu' | 'complete'
 
 export interface GameSession {
   config: GameConfig

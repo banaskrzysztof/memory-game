@@ -1,31 +1,7 @@
 import { cache } from 'react'
 import type { CS2Item, Rarity } from '@/types/game'
 
-const API_URL = process.env.NEXT_PUBLIC_CS2_API_URL!
-
-interface ByMykelSkin {
-  id: string
-  name: string
-  image: string
-  rarity: {
-    id: string
-    name: string
-  }
-}
-
-type CS2ItemWithWeapon = CS2Item & {
-  weapon: string
-}
-
-const RARITY_MAP: Record<string, Rarity> = {
-  rarity_common_weapon: 'consumer',
-  rarity_uncommon_weapon: 'industrial',
-  rarity_rare_weapon: 'milspec',
-  rarity_mythical_weapon: 'restricted',
-  rarity_legendary_weapon: 'classified',
-  rarity_ancient_weapon: 'covert',
-  rarity_contraband: 'contraband',
-}
+const MAX_ITEMS = 64
 
 const RARITY_ORDER: Rarity[] = [
   'covert',
@@ -37,12 +13,76 @@ const RARITY_ORDER: Rarity[] = [
   'contraband',
 ]
 
-const WEAPON_REGEX =
-  /^(AK-47|AWP|M4A1-S|M4A4|MP5-SD|MP7|MP9|MAC-10|P90|UMP-45|PP-Bizon|P2000|P250|CZ75-Auto|Five-SeveN|Glock-18|USP-S|Desert Eagle|Dual Berettas|Tec-9|Nova|XM1014|Sawed-Off|MAG-7|Negev|M249|SG 553|Galil AR|FAMAS|AUG|SSG 08|SCAR-20|G3SG1)/
+const RARITY_MAP: Record<string, Rarity> = {
+  rarity_common_weapon: 'consumer',
+  rarity_uncommon_weapon: 'industrial',
+  rarity_rare_weapon: 'milspec',
+  rarity_mythical_weapon: 'restricted',
+  rarity_legendary_weapon: 'classified',
+  rarity_ancient_weapon: 'covert',
+  rarity_contraband: 'contraband',
+}
+
+interface ByMykelSkin {
+  id: string
+  name: string
+  image: string
+  rarity: {
+    id: string
+    name: string
+  }
+}
+
+type CS2ItemWithWeapon = CS2Item & { weapon: string }
+
+const KNOWN_WEAPONS = new Set([
+  'AK-47',
+  'AWP',
+  'M4A1-S',
+  'M4A4',
+  'MP5-SD',
+  'MP7',
+  'MP9',
+  'MAC-10',
+  'P90',
+  'UMP-45',
+  'PP-Bizon',
+  'P2000',
+  'P250',
+  'CZ75-Auto',
+  'Five-SeveN',
+  'Glock-18',
+  'USP-S',
+  'Desert Eagle',
+  'Dual Berettas',
+  'Tec-9',
+  'Nova',
+  'XM1014',
+  'Sawed-Off',
+  'MAG-7',
+  'Negev',
+  'M249',
+  'SG 553',
+  'Galil AR',
+  'FAMAS',
+  'AUG',
+  'SSG 08',
+  'SCAR-20',
+  'G3SG1',
+])
+
+function getApiUrl(): string {
+  const url = process.env.NEXT_PUBLIC_CS2_API_URL
+  if (!url) throw new Error('Missing env variable: NEXT_PUBLIC_CS2_API_URL')
+  return url
+}
 
 function getWeaponName(name: string): string {
-  const weapon = name.split(' | ')[0]
-  return weapon ?? name
+  return (name.split(' | ')[0] ?? name).trim()
+}
+
+function isKnownWeapon(name: string): boolean {
+  return KNOWN_WEAPONS.has(getWeaponName(name))
 }
 
 function sortItems(a: CS2ItemWithWeapon, b: CS2ItemWithWeapon): number {
@@ -56,14 +96,13 @@ function sortItems(a: CS2ItemWithWeapon, b: CS2ItemWithWeapon): number {
 }
 
 export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
-  const res = await fetch(API_URL, { cache: 'no-store' })
+  const res = await fetch(getApiUrl(), { next: { revalidate: 3600 } })
   if (!res.ok) throw new Error(`CS2 API failed: ${res.status}`)
 
   const skins: ByMykelSkin[] = await res.json()
 
   const weapons: CS2ItemWithWeapon[] = skins
-    .filter((skin) => skin.image && skin.rarity?.id)
-    .filter((skin) => WEAPON_REGEX.test(skin.name))
+    .filter((skin) => skin.image && skin.rarity?.id && isKnownWeapon(skin.name))
     .map((skin) => ({
       id: skin.id,
       name: skin.name,
@@ -71,18 +110,18 @@ export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
       rarity: RARITY_MAP[skin.rarity.id] ?? 'milspec',
       weapon: getWeaponName(skin.name),
     }))
+    .sort(sortItems)
 
-  const byWeapon = new Map<string, CS2ItemWithWeapon[]>()
-  weapons.forEach((item) => {
-    const list = byWeapon.get(item.weapon) ?? []
+  const byWeapon = weapons.reduce<Map<string, CS2ItemWithWeapon[]>>((acc, item) => {
+    const list = acc.get(item.weapon) ?? []
     list.push(item)
-    byWeapon.set(item.weapon, list)
-  })
+    return acc.set(item.weapon, list)
+  }, new Map())
 
-  const weaponEntries = Array.from(byWeapon.entries()).sort(([a], [b]) => a.localeCompare(b))
+  const weaponEntries = Array.from(byWeapon.entries())
   const startRarityIndex = seed % RARITY_ORDER.length
-  const mixed: CS2ItemWithWeapon[] = []
   const usedIds = new Set<string>()
+  const mixed: CS2ItemWithWeapon[] = []
 
   const addItem = (item: CS2ItemWithWeapon) => {
     if (!usedIds.has(item.id)) {
@@ -91,33 +130,24 @@ export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
     }
   }
 
-  weaponEntries.forEach(([, items], index) => {
-    const sortedItems = [...items].sort(sortItems)
+  for (const [index, [, items]] of weaponEntries.entries()) {
     const firstRarity = RARITY_ORDER[(startRarityIndex + index) % RARITY_ORDER.length]
     const secondRarity = RARITY_ORDER[(startRarityIndex + index + 1) % RARITY_ORDER.length]
 
-    const firstMatch = sortedItems.find((item) => item.rarity === firstRarity)
-    if (firstMatch) {
-      addItem(firstMatch)
-    } else {
-      const fallback = sortedItems[0]
-      if (fallback) addItem(fallback)
-    }
+    const firstMatch = items.find((item) => item.rarity === firstRarity) ?? items[0]
+    if (firstMatch) addItem(firstMatch)
 
-    const secondMatch = sortedItems.find((item) => item.rarity === secondRarity)
+    const secondMatch = items.find((item) => item.rarity === secondRarity)
     if (secondMatch) addItem(secondMatch)
-  })
-
-  if (mixed.length < 64) {
-    for (const [, items] of weaponEntries) {
-      if (mixed.length >= 64) break
-      const sortedItems = [...items].sort(sortItems)
-      for (const item of sortedItems) {
-        if (mixed.length >= 64) break
-        addItem(item)
-      }
-    }
   }
 
-  return mixed.slice(0, 64)
+  if (mixed.length < MAX_ITEMS) {
+    weaponEntries
+      .flatMap(([, items]) => items)
+      .filter((item) => !usedIds.has(item.id))
+      .slice(0, MAX_ITEMS - mixed.length)
+      .forEach(addItem)
+  }
+
+  return mixed.slice(0, MAX_ITEMS)
 })

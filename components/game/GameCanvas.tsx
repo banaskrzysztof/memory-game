@@ -19,6 +19,7 @@ interface GameCanvasProps {
 const CARD_GAP = 8
 const CARD_RADIUS = 10
 const LABEL_MIN_CARD_WIDTH = 72
+const IMAGE_CACHE_MAX = 128
 
 export function GameCanvas({
   tiles,
@@ -34,17 +35,32 @@ export function GameCanvas({
   const rafRef = useRef<number | null>(null)
   const parallax = useParallax(true)
   const parallaxRef = useRef(parallax)
+  const tilesRef = useRef<Tile[]>(tiles)
 
   const { cols: defaultCols } = DIFFICULTY_CONFIG[difficulty]
   const layoutRef = useRef({ cols: defaultCols, rows: 0, showLabel: true })
+
+  useEffect(() => {
+    tilesRef.current = tiles
+  }, [tiles])
 
   useEffect(() => {
     parallaxRef.current = parallax
   }, [parallax])
 
   useEffect(() => {
+    const activeUrls = new Set(tiles.map((t) => t.item.imageUrl))
+
+    for (const key of imagesRef.current.keys()) {
+      if (!activeUrls.has(key)) imagesRef.current.delete(key)
+    }
+
     tiles.forEach((tile) => {
       if (!imagesRef.current.has(tile.item.imageUrl)) {
+        if (imagesRef.current.size >= IMAGE_CACHE_MAX) {
+          const oldest = imagesRef.current.keys().next().value
+          if (oldest !== undefined) imagesRef.current.delete(oldest)
+        }
         const img = new Image()
         img.src = proxiedImageUrl(tile.item.imageUrl, 128)
         imagesRef.current.set(tile.item.imageUrl, img)
@@ -73,18 +89,22 @@ export function GameCanvas({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
+    const currentTiles = tilesRef.current
     const { cols, rows, showLabel } = layoutRef.current
-    const W = canvas.width
-    const H = canvas.height
+    const dpr = window.devicePixelRatio || 1
+    const W = canvas.width / dpr
+    const H = canvas.height / dpr
     const cellW = W / cols
     const cellH = H / rows
     const px = parallaxRef.current
 
+    ctx.save()
+    ctx.scale(dpr, dpr)
     ctx.clearRect(0, 0, W, H)
     ctx.fillStyle = CANVAS_COLORS.bg
     ctx.fillRect(0, 0, W, H)
 
-    tiles.forEach((tile, index) => {
+    currentTiles.forEach((tile, index) => {
       const col = index % cols
       const row = Math.floor(index / cols)
       const baseX = col * cellW + CARD_GAP
@@ -193,7 +213,9 @@ export function GameCanvas({
 
       ctx.restore()
     })
-  }, [tiles])
+
+    ctx.restore()
+  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -205,6 +227,7 @@ export function GameCanvas({
       const parent = canvas.parentElement
       if (!parent) return
 
+      const dpr = window.devicePixelRatio || 1
       const CW = Math.min(parent.clientWidth, 720)
       const availableH = window.innerHeight - 136
 
@@ -223,9 +246,12 @@ export function GameCanvas({
       const bestRows = Math.ceil(totalTiles / bestCols)
       const cellW = CW / bestCols
       const cardW = cellW - CARD_GAP * 2
+      const cssH = Math.min(Math.round(cellW * bestRows), Math.floor(availableH))
 
-      canvas.width = CW
-      canvas.height = Math.min(Math.round(cellW * bestRows), Math.floor(availableH))
+      canvas.width = Math.round(CW * dpr)
+      canvas.height = Math.round(cssH * dpr)
+      canvas.style.width = `${CW}px`
+      canvas.style.height = `${cssH}px`
 
       layoutRef.current = {
         cols: bestCols,
@@ -248,35 +274,35 @@ export function GameCanvas({
 
   useEffect(() => {
     let running = true
+
     const animate = () => {
       if (!running) return
       draw()
       rafRef.current = requestAnimationFrame(animate)
     }
-    rafRef.current = requestAnimationFrame(animate)
+
+    void document.fonts.ready.then(() => {
+      if (running) rafRef.current = requestAnimationFrame(animate)
+    })
+
     return () => {
       running = false
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
     }
   }, [draw])
 
-  const getTileIndex = useCallback(
-    (clientX: number, clientY: number): number => {
-      const canvas = canvasRef.current
-      if (!canvas) return -1
-      const { cols, rows } = layoutRef.current
-      const rect = canvas.getBoundingClientRect()
-      const scaleX = canvas.width / rect.width
-      const scaleY = canvas.height / rect.height
-      const cx = (clientX - rect.left) * scaleX
-      const cy = (clientY - rect.top) * scaleY
-      const col = Math.floor(cx / (canvas.width / cols))
-      const row = Math.floor(cy / (canvas.height / rows))
-      const index = row * cols + col
-      return index >= 0 && index < tiles.length ? index : -1
-    },
-    [tiles.length]
-  )
+  const getTileIndex = useCallback((clientX: number, clientY: number): number => {
+    const canvas = canvasRef.current
+    if (!canvas) return -1
+    const { cols, rows } = layoutRef.current
+    const rect = canvas.getBoundingClientRect()
+    const cx = clientX - rect.left
+    const cy = clientY - rect.top
+    const col = Math.floor(cx / (rect.width / cols))
+    const row = Math.floor(cy / (rect.height / rows))
+    const index = row * cols + col
+    return index >= 0 && index < tilesRef.current.length ? index : -1
+  }, [])
 
   const handleClick = useCallback(
     (e: MouseEvent<HTMLCanvasElement>) => {
@@ -288,11 +314,13 @@ export function GameCanvas({
 
   const handleTouch = useCallback(
     (e: TouchEvent<HTMLCanvasElement>) => {
-      e.preventDefault()
       const touch = e.changedTouches[0]
       if (!touch) return
       const index = getTileIndex(touch.clientX, touch.clientY)
-      if (index !== -1) onTileClick(index)
+      if (index !== -1) {
+        e.preventDefault()
+        onTileClick(index)
+      }
     },
     [getTileIndex, onTileClick]
   )
@@ -302,7 +330,7 @@ export function GameCanvas({
       ref={canvasRef}
       onClick={handleClick}
       onTouchEnd={handleTouch}
-      className="w-full cursor-pointer touch-none select-none rounded-xl"
+      className="w-full cursor-pointer select-none rounded-xl"
       aria-label="Memory game board"
       role="grid"
     />

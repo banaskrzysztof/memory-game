@@ -20,6 +20,12 @@ The game supports multiple difficulty levels, tracks moves and time, and include
 - [Tailwind](https://tailwindcss.com/)
 - [Jest 29](https://jestjs.io/) + [Testing Library](https://testing-library.com/)
 
+## Data Source
+
+Skin data is fetched from the [ByMykel/CSGO-API](https://github.com/ByMykel/CSGO-API) — an unofficial,
+open-source JSON API for Counter-Strike 2. It provides weapon skins with names, images, and rarity data,
+parsed from the game files.
+
 ## Prerequisites
 
 - Node.js >= 20
@@ -50,6 +56,7 @@ Open `.env.local` and fill in the required values:
 
 ```env
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_CS2_API_URL=https://bymykel.github.io/CSGO-API/api/en/skins.json
 ```
 
 ### 4. Run the development server

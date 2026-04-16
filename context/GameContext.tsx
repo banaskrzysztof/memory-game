@@ -37,6 +37,7 @@ interface GameContextValue {
   handleTileClick: (index: number) => void
   pauseGame: () => void
   resumeGame: () => void
+  showMenu: () => void
   clearHistory: () => void
   resetGame: () => void
   tick: (delta: number) => void
@@ -50,6 +51,7 @@ type GameAction =
   | { type: 'COMPLETE_GAME' }
   | { type: 'PAUSE_GAME' }
   | { type: 'RESUME_GAME' }
+  | { type: 'SHOW_MENU' }
   | { type: 'INCREMENT_MOVE' }
   | { type: 'TICK'; payload: { delta: number } }
   | { type: 'SET_FLIPPED_INDICES'; payload: { indices: number[] } }
@@ -70,7 +72,7 @@ function getInitialState(): GameState {
 
     return {
       session: session
-        ? { ...session, status: session.status === 'playing' ? 'paused' : session.status }
+        ? { ...session, status: session.status === 'playing' ? 'menu' : session.status }
         : null,
       history,
     }
@@ -78,6 +80,7 @@ function getInitialState(): GameState {
     return { session: null, history: [] }
   }
 }
+
 export function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
     case 'START_GAME':
@@ -141,6 +144,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case 'RESUME_GAME': {
       if (!state.session) return state
       return { ...state, session: { ...state.session, status: 'playing' } }
+    }
+
+    case 'SHOW_MENU': {
+      if (!state.session) return state
+      return { ...state, session: { ...state.session, status: 'menu' } }
     }
 
     case 'INCREMENT_MOVE': {
@@ -281,6 +289,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const pauseGame = useCallback(() => dispatch({ type: 'PAUSE_GAME' }), [])
   const resumeGame = useCallback(() => dispatch({ type: 'RESUME_GAME' }), [])
+  const showMenu = useCallback(() => dispatch({ type: 'SHOW_MENU' }), [])
   const tick = useCallback((delta: number) => dispatch({ type: 'TICK', payload: { delta } }), [])
   const clearHistory = useCallback(() => {
     dispatch({ type: 'CLEAR_HISTORY' })
@@ -299,6 +308,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         handleTileClick,
         pauseGame,
         resumeGame,
+        showMenu,
         clearHistory,
         resetGame,
         tick,

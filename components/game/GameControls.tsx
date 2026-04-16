@@ -48,7 +48,7 @@ export function GameControls({ items, savedSession, onStart, onRestore }: GameCo
         <p className="mt-1 text-sm text-slate-400">Find matching pairs of CS2 items</p>
       </div>
 
-      {savedSession?.status === 'paused' && (
+      {savedSession?.status === 'menu' && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-orange-500/30 bg-orange-500/10 px-4 py-3">
           <div>
             <p className="text-sm font-medium text-orange-400">Unfinished game found</p>

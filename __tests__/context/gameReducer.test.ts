@@ -92,7 +92,7 @@ describe('gameReducer', () => {
     })
   })
 
-  describe('PAUSE_GAME / RESUME_GAME', () => {
+  describe('PAUSE_GAME / RESUME_GAME / SHOW_MENU', () => {
     it('pauses game', () => {
       const state = gameReducer(baseState, { type: 'PAUSE_GAME' })
       expect(state.session?.status).toBe('paused')
@@ -102,6 +102,16 @@ describe('gameReducer', () => {
       const paused = { ...baseState, session: mockSession({ status: 'paused' }) }
       const state = gameReducer(paused, { type: 'RESUME_GAME' })
       expect(state.session?.status).toBe('playing')
+    })
+
+    it('sets status to menu', () => {
+      const state = gameReducer(baseState, { type: 'SHOW_MENU' })
+      expect(state.session?.status).toBe('menu')
+    })
+
+    it('does nothing when session is null', () => {
+      const state = gameReducer({ session: null, history: [] }, { type: 'SHOW_MENU' })
+      expect(state.session).toBeNull()
     })
   })
 
@@ -114,6 +124,12 @@ describe('gameReducer', () => {
     it('does not tick when paused', () => {
       const paused = { ...baseState, session: mockSession({ status: 'paused' }) }
       const state = gameReducer(paused, { type: 'TICK', payload: { delta: 1000 } })
+      expect(state.session?.elapsed).toBe(0)
+    })
+
+    it('does not tick when in menu', () => {
+      const menu = { ...baseState, session: mockSession({ status: 'menu' }) }
+      const state = gameReducer(menu, { type: 'TICK', payload: { delta: 1000 } })
       expect(state.session?.elapsed).toBe(0)
     })
   })
