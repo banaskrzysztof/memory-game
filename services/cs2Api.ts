@@ -1,9 +1,9 @@
 import { cache } from 'react'
 import type { CS2Item, Rarity } from '@/types/game'
 
-const MAX_ITEMS = 64
+export const MAX_ITEMS = 64
 
-const RARITY_ORDER: Rarity[] = [
+export const RARITY_ORDER: Rarity[] = [
   'covert',
   'classified',
   'restricted',
@@ -13,7 +13,7 @@ const RARITY_ORDER: Rarity[] = [
   'contraband',
 ]
 
-const RARITY_MAP: Record<string, Rarity> = {
+export const RARITY_MAP: Record<string, Rarity> = {
   rarity_common_weapon: 'consumer',
   rarity_uncommon_weapon: 'industrial',
   rarity_rare_weapon: 'milspec',
@@ -23,19 +23,16 @@ const RARITY_MAP: Record<string, Rarity> = {
   rarity_contraband: 'contraband',
 }
 
-interface ByMykelSkin {
+export interface ByMykelSkin {
   id: string
   name: string
   image: string
-  rarity: {
-    id: string
-    name: string
-  }
+  rarity: { id: string; name: string }
 }
 
-type CS2ItemWithWeapon = CS2Item & { weapon: string }
+export type CS2ItemWithWeapon = CS2Item & { weapon: string }
 
-const KNOWN_WEAPONS = new Set([
+export const KNOWN_WEAPONS = new Set([
   'AK-47',
   'AWP',
   'M4A1-S',
@@ -71,21 +68,15 @@ const KNOWN_WEAPONS = new Set([
   'G3SG1',
 ])
 
-function getApiUrl(): string {
-  const url = process.env.NEXT_PUBLIC_CS2_API_URL
-  if (!url) throw new Error('Missing env variable: NEXT_PUBLIC_CS2_API_URL')
-  return url
-}
-
-function getWeaponName(name: string): string {
+export function getWeaponName(name: string): string {
   return (name.split(' | ')[0] ?? name).trim()
 }
 
-function isKnownWeapon(name: string): boolean {
+export function isKnownWeapon(name: string): boolean {
   return KNOWN_WEAPONS.has(getWeaponName(name))
 }
 
-function sortItems(a: CS2ItemWithWeapon, b: CS2ItemWithWeapon): number {
+export function sortItems(a: CS2ItemWithWeapon, b: CS2ItemWithWeapon): number {
   const weaponCompare = a.weapon.localeCompare(b.weapon)
   if (weaponCompare !== 0) return weaponCompare
 
@@ -95,13 +86,8 @@ function sortItems(a: CS2ItemWithWeapon, b: CS2ItemWithWeapon): number {
   return a.name.localeCompare(b.name)
 }
 
-export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
-  const res = await fetch(getApiUrl(), { next: { revalidate: 3600 } })
-  if (!res.ok) throw new Error(`CS2 API failed: ${res.status}`)
-
-  const skins: ByMykelSkin[] = await res.json()
-
-  const weapons: CS2ItemWithWeapon[] = skins
+export function mapSkins(skins: ByMykelSkin[]): CS2ItemWithWeapon[] {
+  return skins
     .filter((skin) => skin.image && skin.rarity?.id && isKnownWeapon(skin.name))
     .map((skin) => ({
       id: skin.id,
@@ -111,6 +97,15 @@ export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
       weapon: getWeaponName(skin.name),
     }))
     .sort(sortItems)
+}
+
+export const fetchCS2Items = cache(async (seed = 0): Promise<CS2Item[]> => {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  const res = await fetch(`${baseUrl}/api/skins`, { next: { revalidate: 3600 } })
+  if (!res.ok) throw new Error(`CS2 proxy failed: ${res.status}`)
+
+  const skins: ByMykelSkin[] = await res.json()
+  const weapons = mapSkins(skins)
 
   const byWeapon = weapons.reduce<Map<string, CS2ItemWithWeapon[]>>((acc, item) => {
     const list = acc.get(item.weapon) ?? []
