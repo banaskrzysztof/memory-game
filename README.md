@@ -52,13 +52,6 @@ npm install
 cp .env .env.local
 ```
 
-Open `.env.local` and fill in the required values:
-
-```env
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXT_PUBLIC_CS2_API_URL=https://bymykel.github.io/CSGO-API/api/en/skins.json
-```
-
 ### 4. Run the development server
 
 ```bash
